@@ -1,9 +1,9 @@
+import { DeleteRoomButton } from "@/components/delete-room-button"
 import { JoinRoomButton } from "@/components/join-room-button"
 import { LeaveRoomButton } from "@/components/leave-room-button"
 import { Button } from "@/components/ui/button"
 import {
   Card,
-  CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -22,6 +22,27 @@ import { createAdminClient } from "@/services/supabase/server"
 import { MessagesSquareIcon } from "lucide-react"
 import Link from "next/link"
 import { redirect } from "next/navigation"
+
+type RoomSummary = {
+  id: string
+  name: string
+  memberCount: number
+  createdBy: string
+}
+
+type PublicRoomRow = {
+  id: string
+  name: string
+  created_by: string
+  chat_room_member: { count: number }[]
+}
+
+type JoinedRoomRow = {
+  id: string
+  name: string
+  created_by: string
+  chat_room_member: { member_id: string }[]
+}
 
 export default async function Home() {
   const user = await getCurrentUser()
@@ -59,12 +80,16 @@ export default async function Home() {
 
   return (
     <div className="container mx-auto px-4 py-8 space-y-8">
-      <RoomList title="Your Rooms" rooms={joinedRooms} isJoined />
+      <RoomList
+        title="Your Rooms"
+        rooms={joinedRooms}
+        isJoined
+        currentUserId={user.id}
+      />
       <RoomList
         title="Public Rooms"
         rooms={publicRooms.filter(
-          (room: { id: string; name: string; memberCount: number }) =>
-            !joinedRooms.some((r: { id: string; name: string; memberCount: number }) => r.id === room.id)
+          room => !joinedRooms.some(r => r.id === room.id)
         )}
       />
     </div>
@@ -75,10 +100,12 @@ function RoomList({
   title,
   rooms,
   isJoined = false,
+  currentUserId,
 }: {
   title: string
-  rooms: { id: string; name: string; memberCount: number }[]
+  rooms: RoomSummary[]
   isJoined?: boolean
+  currentUserId?: string
 }) {
   if (rooms.length === 0) return null
 
@@ -92,7 +119,12 @@ function RoomList({
       </div>
       <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
         {rooms.map(room => (
-          <RoomCard {...room} key={room.id} isJoined={isJoined} />
+          <RoomCard
+            {...room}
+            key={room.id}
+            isJoined={isJoined}
+            currentUserId={currentUserId}
+          />
         ))}
       </div>
     </div>
@@ -103,12 +135,16 @@ function RoomCard({
   id,
   name,
   memberCount,
+  createdBy,
   isJoined,
+  currentUserId,
 }: {
   id: string
   name: string
   memberCount: number
+  createdBy: string
   isJoined: boolean
+  currentUserId?: string
 }) {
   return (
     <Card>
@@ -127,6 +163,11 @@ function RoomCard({
             <LeaveRoomButton roomId={id} size="sm" variant="destructive">
               Leave
             </LeaveRoomButton>
+            {currentUserId === createdBy && (
+              <DeleteRoomButton roomId={id} size="sm" variant="destructive">
+                Delete
+              </DeleteRoomButton>
+            )}
           </>
         ) : (
           <JoinRoomButton
@@ -148,7 +189,7 @@ async function getPublicRooms() {
 
   const { data, error } = await supabase
     .from("chat_room")
-    .select("id, name, chat_room_member (count)")
+    .select("id, name, created_by, chat_room_member (count)")
     .eq("is_public", true)
     .order("name", { ascending: true })
 
@@ -156,9 +197,10 @@ async function getPublicRooms() {
     return []
   }
 
-  return data.map((room: any) => ({
+  return (data as PublicRoomRow[]).map(room => ({
     id: room.id,
     name: room.name,
+    createdBy: room.created_by,
     memberCount: room.chat_room_member[0].count,
   }))
 }
@@ -168,18 +210,19 @@ async function getJoinedRooms(userId: string) {
 
   const { data, error } = await supabase
     .from("chat_room")
-    .select("id, name, chat_room_member (member_id)")
+    .select("id, name, created_by, chat_room_member (member_id)")
     .order("name", { ascending: true })
 
   if (error) {
     return []
   }
 
-  return data
-    .filter((room: any) => room.chat_room_member.some((u: any) => u.member_id === userId))
-    .map((room: any) => ({
+  return (data as JoinedRoomRow[])
+    .filter(room => room.chat_room_member.some(u => u.member_id === userId))
+    .map(room => ({
       id: room.id,
       name: room.name,
+      createdBy: room.created_by,
       memberCount: room.chat_room_member.length,
     }))
 }

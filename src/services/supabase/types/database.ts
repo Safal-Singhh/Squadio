@@ -17,23 +17,34 @@ export type Database = {
       chat_room: {
         Row: {
           created_at: string
+          created_by: string
           id: string
           is_public: boolean
           name: string
         }
         Insert: {
           created_at?: string
+          created_by: string
           id?: string
           is_public: boolean
           name: string
         }
         Update: {
           created_at?: string
+          created_by?: string
           id?: string
           is_public?: boolean
           name?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "chat_room_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "user_profile"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       chat_room_member: {
         Row: {

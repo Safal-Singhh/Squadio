@@ -27,7 +27,7 @@ async function getRoom(id: string) {
   const supabase = await createAdminClient()
   const { data: room, error } = await supabase
     .from("chat_room")
-    .select("id, name, chat_room_member!inner ()")
+    .select("id, name, created_by, chat_room_member!inner ()")
     .eq("id", id)
     .eq("chat_room_member.member_id", user.id)
     .single()

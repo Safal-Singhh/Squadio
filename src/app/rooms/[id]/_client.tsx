@@ -2,6 +2,7 @@
 
 import { ChatInput } from "@/components/chat-input"
 import { ChatMessage } from "@/components/chat-message"
+import { DeleteRoomButton } from "@/components/delete-room-button"
 import { InviteUserModal } from "@/components/invite-user-modal"
 import { Button } from "@/components/ui/button"
 import { Message } from "@/services/supabase/actions/messages"
@@ -22,6 +23,7 @@ export function RoomClient({
   room: {
     id: string
     name: string
+    created_by: string
   }
   messages: Message[]
 }) {
@@ -56,7 +58,19 @@ export function RoomClient({
             {connectedUsers} {connectedUsers === 1 ? "user" : "users"} online
           </p>
         </div>
-        <InviteUserModal roomId={room.id} />
+        <div className="flex items-center gap-2">
+          {user.id === room.created_by && (
+            <DeleteRoomButton
+              roomId={room.id}
+              size="sm"
+              variant="destructive"
+              redirectTo="/"
+            >
+              Delete Room
+            </DeleteRoomButton>
+          )}
+          <InviteUserModal roomId={room.id} />
+        </div>
       </div>
       <div
         className="grow overflow-y-auto flex flex-col-reverse"
@@ -137,15 +151,16 @@ function useRealtimeChat({
 
   useEffect(() => {
     const supabase = createClient()
-    let newChannel: RealtimeChannel
-
-    newChannel = supabase.channel(`room:${roomId}:messages`, {
+    const newChannel: RealtimeChannel = supabase.channel(
+      `room:${roomId}:messages`,
+      {
       config: {
         presence: {
           key: userId,
         },
       },
-    })
+      }
+    )
 
     newChannel
       .on("presence", { event: "sync" }, () => {
@@ -186,7 +201,6 @@ function useRealtimeChat({
       })
 
     return () => {
-      if (!newChannel) return
       newChannel.untrack()
       newChannel.unsubscribe()
     }

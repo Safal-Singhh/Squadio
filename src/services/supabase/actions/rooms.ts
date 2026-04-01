@@ -28,7 +28,11 @@ export async function createRoom(unsafeData: z.infer<typeof createRoomSchema>) {
 
   const { data: room, error: roomError } = await supabase
     .from("chat_room")
-    .insert({ name: data.name, is_public: data.isPublic })
+    .insert({
+      name: data.name,
+      is_public: data.isPublic,
+      created_by: user.id,
+    })
     .select("id")
     .single()
 
@@ -106,4 +110,59 @@ export async function addUserToRoom({
   }
 
   return { error: false, message: "User added to room successfully" }
+}
+
+export async function deleteRoom({ roomId }: { roomId: string }) {
+  const currentUser = await getCurrentUser()
+  if (currentUser == null) {
+    return { error: true, message: "User not authenticated" }
+  }
+
+  const supabase = await createAdminClient()
+
+  const { data: room, error: roomError } = await supabase
+    .from("chat_room")
+    .select("id, created_by")
+    .eq("id", roomId)
+    .single()
+
+  if (roomError || room == null) {
+    return { error: true, message: "Room not found" }
+  }
+
+  if (room.created_by !== currentUser.id) {
+    return {
+      error: true,
+      message: "Only the room creator can delete this room",
+    }
+  }
+
+  const { error: messageDeleteError } = await supabase
+    .from("message")
+    .delete()
+    .eq("chat_room_id", roomId)
+
+  if (messageDeleteError) {
+    return { error: true, message: "Failed to delete room messages" }
+  }
+
+  const { error: memberDeleteError } = await supabase
+    .from("chat_room_member")
+    .delete()
+    .eq("chat_room_id", roomId)
+
+  if (memberDeleteError) {
+    return { error: true, message: "Failed to delete room members" }
+  }
+
+  const { error: roomDeleteError } = await supabase
+    .from("chat_room")
+    .delete()
+    .eq("id", roomId)
+
+  if (roomDeleteError) {
+    return { error: true, message: "Failed to delete room" }
+  }
+
+  return { error: false }
 }
